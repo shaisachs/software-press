@@ -4,14 +4,6 @@ Containerized agentic system for writing and reviewing software.
 
 See [docs/architecture.md](docs/architecture.md) for an overview of how the system works, the containers involved, and a Mermaid diagram of the architecture.
 
-## API reference
-
-The jobs API is described by an OpenAPI specification that is generated
-automatically from the FastAPI application, so it always stays in sync with the
-API code. The running API serves the specification at
-`http://localhost:8000/openapi.json`, with interactive documentation at
-`http://localhost:8000/docs`.
-
 ## Setup:
 
 * Copy `.env` to `.env.prod`.
@@ -24,6 +16,8 @@ To start:
 `docker compose --env-file .env.prod up`
 
 NB the first `up` command will download a local model (Qwen 2.5 0.5B), which will take a while.
+
+OpenAPI docs available at [http://localhost:8000/docs](http://localhost:8000/docs).
 
 ## Usage
 
