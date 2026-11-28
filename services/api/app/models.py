@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -36,3 +37,54 @@ class CreateJobRequest(BaseModel):
                 raise ValueError(f"{self.type} job must not have a 'prompt'")
 
         return self
+
+
+class StatusResponse(BaseModel):
+    status: str
+
+
+class HealthResponse(BaseModel):
+    postgres: str
+    redis: bool
+
+
+class CreateJobResponse(BaseModel):
+    job_id: str
+    status: str
+
+
+class JobResponse(BaseModel):
+    id: str
+    prompt: Optional[str] = None
+    status: str
+    artifact_path: Optional[str] = None
+    error: Optional[str] = None
+    pr_number: Optional[int] = None
+    issue_number: Optional[int] = None
+    repo: str
+    model: Optional[str] = None
+    branch: Optional[str] = None
+    type: str
+    parent_job_id: Optional[str] = None
+    task_index: Optional[int] = None
+
+
+class JobNotFoundResponse(BaseModel):
+    error: str
+
+
+class JobTaskResponse(BaseModel):
+    id: str
+    prompt: Optional[str] = None
+    status: str
+    artifact_path: Optional[str] = None
+    error: Optional[str] = None
+    parent_job_id: Optional[str] = None
+    task_index: Optional[int] = None
+    created_at: Optional[datetime] = None
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+
+
+class JobTasksResponse(BaseModel):
+    tasks: list[JobTaskResponse]
