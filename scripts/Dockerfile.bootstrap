@@ -1,7 +1,0 @@
-FROM ollama/ollama:latest AS ollama
-
-FROM python:3.11-slim
-
-COPY --from=ollama /bin/ollama /usr/local/bin/ollama
-
-WORKDIR /scripts

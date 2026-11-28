@@ -115,23 +115,14 @@ services:
       GH_TOKEN: ${GH_TOKEN}
 
   ollama-init:
-    build:
-      context: .
-      dockerfile: scripts/Dockerfile.bootstrap
+    image: ollama/ollama:latest
     container_name: sp-ollama-init
     depends_on:
       ollama:
         condition: service_started
-      postgres:
-        condition: service_healthy
-      db-migrate:
-        condition: service_completed_successfully
     volumes:
       - ./models/ollama:/root/.ollama
       - ./scripts:/scripts
-      - ./migrations:/migrations
-    environment:
-      DATABASE_URL: postgresql://sp_user:sp_password@postgres:5432/software_press
     entrypoint: ["/bin/sh", "/scripts/bootstrap.sh"]
 
 volumes:
