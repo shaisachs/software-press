@@ -12,6 +12,8 @@ class Job:
     model: Optional[str] = None
     branch: Optional[str] = None
     type: Optional[str] = None
+    parent_job_id: Optional[str] = None
+    task_index: Optional[int] = None
     artifact_path: Optional[Path] = None
     pr_number: Optional[int] = None
     status: Optional[str] = None

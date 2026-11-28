@@ -213,3 +213,30 @@ def test_issue_architect_type_requires_issue_number():
 def test_invalid_type_rejected():
     with pytest.raises(ValidationError):
         CreateJobRequest(type="bogus", prompt="hi", repo=VALID_REPO)
+
+
+def test_planner_type_with_prompt_is_valid():
+    req = CreateJobRequest(type="planner", prompt="build a feature", repo=VALID_REPO)
+
+    assert req.type == "planner"
+    assert req.prompt == "build a feature"
+    assert req.issueNumber is None
+
+
+def test_planner_type_requires_prompt():
+    with pytest.raises(ValidationError) as exc_info:
+        CreateJobRequest(type="planner", repo=VALID_REPO)
+
+    assert "planner job requires a 'prompt'" in str(exc_info.value)
+
+
+def test_planner_type_must_not_have_issue_number():
+    with pytest.raises(ValidationError) as exc_info:
+        CreateJobRequest(type="planner", prompt="build a feature", issueNumber=42, repo=VALID_REPO)
+
+    assert "planner job must not have an 'issueNumber'" in str(exc_info.value)
+
+
+def test_internal_task_type_is_not_publicly_accepted():
+    with pytest.raises(ValidationError):
+        CreateJobRequest(type="task", prompt="do one part", repo=VALID_REPO)

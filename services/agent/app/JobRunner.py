@@ -43,6 +43,7 @@ class JobRunner:
 
         try:
             job_item = self._job_item_factory(job, db=self._db)
+            job_item.queue = self.queue
             self._db.mark_running(job)
         except Exception as e:
             self.complete_job(job_id, 'failed', f"Error dequeueing job! {e}")
@@ -78,7 +79,8 @@ def main():
 
         if job_item:
             runner.run_job(job_item)
-            runner.complete_job(job_item.job.job_id, 'completed', None)
+            if runner.busy:
+                runner.complete_job(job_item.job.job_id, 'completed', None)
 
         time.sleep(2)
 

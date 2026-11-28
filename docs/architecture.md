@@ -8,22 +8,29 @@ the actual editing against a checked-out copy of your repository.
 ## High-level flow
 
 1. A client submits a **job** to the API via `POST /jobs`, as an *ad hoc
-   prompt*, a *GitHub issue number* to resolve, or a *GitHub issue number* to
-   architect (research only).
-2. The API validates the request (per its `type`: `adHoc`, `issueResolver`, or
-   `issueArchitect`), inserts a row into **Postgres**, and pushes the job id
-   onto a **Redis** queue.
+   prompt*, a *GitHub issue number* to resolve, a *GitHub issue number* to
+   architect (research only), or a *prompt to plan* into smaller tasks.
+2. The API validates the request (per its `type`: `adHoc`, `issueResolver`,
+   `issueArchitect`, or `planner`), inserts a row into **Postgres**, and pushes
+   the job id onto a **Redis** queue.
 3. The **agent** worker block-pops the job id off the queue, loads the job from
    Postgres, and marks it `running`.
 4. For issue jobs it fetches the issue (and its comments) from GitHub via the
    `gh` CLI, then wraps it into a prompt.
 5. The agent runs **opencode** (the CLI agent) in the target repo's workspace,
    pointed at the requested model (local **Ollama** or cloud **Deepseek**).
-6. opencode writes files and commits them with git. For `issueResolver` jobs the
+6. For `planner` jobs the agent uses opencode's `plan` agent to break the
+   prompt into an ordered list of smaller tasks instead of editing code. It
+   stores each task as a `task` job linked to the planner, then enqueues the
+   task ids on the same Redis queue. Because the worker processes the queue
+   serially, the tasks run one at a time, in order.
+7. opencode writes files and commits them with git. For `issueResolver` jobs the
    agent pushes the branch and opens a pull request; for `issueArchitect` jobs
-   the agent posts the research proposal as a comment on the issue instead.
-7. The agent records the outcome (success/failure, PR number, artifact paths)
-   back in Postgres; the client can poll `GET /jobs/{job_id}` for the result.
+   the agent posts the research proposal as a comment on the issue instead;
+   `task` jobs behave like ad hoc prompts and commit locally.
+8. The agent records the outcome (success/failure, PR number, artifact paths)
+   back in Postgres; the client can poll `GET /jobs/{job_id}` for the result and
+   `GET /jobs/{job_id}/tasks` for a planner's child tasks and their statuses.
 
 ## Container diagram
 
@@ -64,17 +71,22 @@ flowchart LR
 A FastAPI service (port `8000`) that exposes:
 
 - `GET /health` - reports connectivity to Postgres and Redis.
-- `POST /jobs` - accepts a `prompt` (ad hoc), an `issueNumber` (GitHub issue),
-  or both when paired with `type` (`issueArchitect`), plus an optional `model`
-  (`provider/model` format, e.g. `deepseek/deepseek-v4-pro`) and an optional
-  `branch` (a repo branch to work on; defaults to the repo's default branch when
-  omitted). Each job must carry a `type`: `adHoc` (prompt only),
-  `issueResolver` (issue number only), or `issueArchitect` (issue number only,
-  research only). The job's strategy is selected purely from `type`. It
-  creates a UUID job id, inserts a `queued` row into Postgres, and pushes the
-  job id onto the Redis `jobs` queue.
+- `POST /jobs` - accepts a `prompt` (ad hoc or planner), an `issueNumber`
+  (GitHub issue), plus an optional `model` (`provider/model` format, e.g.
+  `deepseek/deepseek-v4-pro`) and an optional `branch` (a repo branch to work
+  on; defaults to the repo's default branch when omitted). Each job must carry a
+  `type`: `adHoc` (prompt only), `issueResolver` (issue number only),
+  `issueArchitect` (issue number only, research only), or `planner` (prompt
+  only). The job's strategy is selected purely from `type`. It creates a UUID
+  job id, inserts a `queued` row into Postgres, and pushes the job id onto the
+  Redis `jobs` queue. `task` rows are created internally by the agent, not by
+  this endpoint.
 - `GET /jobs/{job_id}` - returns the job's status, prompt, error, artifact
-  path, pull request number, and type.
+  path, pull request number, type, and (for tasks) `parent_job_id` /
+  `task_index`.
+- `GET /jobs/{job_id}/tasks` - returns the child tasks created by a planner,
+  ordered by `task_index`, including each task's status, prompt, artifacts, and
+  timestamps.
 
 ### sp-agent (`services/agent`) - worker
 
@@ -93,17 +105,22 @@ Redis `jobs` queue. For each job it:
    that branch can't be checked out.
 6. Runs `opencode run --agent build --model <model> "<prompt>"` in the repo's
    working directory (`app/JobItem.py:run_prompt`). Command output is streamed
-   to `output.txt`.
-7. Stages and commits any changes (`app/GitClient.py`). A `prepare-commit-msg`
+   to `output.txt`. Planner jobs use the `plan` agent instead of `build`.
+7. For `planner` jobs: parses the planned task list from opencode's output,
+   inserts each task as a `queued` `task` row with `parent_job_id` and
+   `task_index`, then pushes each task id onto the Redis `jobs` queue in order.
+   Planner jobs do not modify or commit code; their tasks execute serially on
+   subsequent worker iterations.
+8. Stages and commits any changes (`app/GitClient.py`). A `prepare-commit-msg`
    git hook invokes opencode again to auto-generate a Conventional Commits
    message.
-8. For `issueResolver` jobs: pushes the `feature/...` branch to origin and
+9. For `issueResolver` jobs: pushes the `feature/...` branch to origin and
    creates a pull request via `gh pr create` (based on the target branch); for
    `issueArchitect` jobs: posts the agent's proposal as a comment on the issue
-   (`gh issue comment`) and makes no code changes; for ad hoc jobs it only
-   commits locally.
-9. Checks out the target branch once more to reset the workspace.
-10. Records `completed`/`failed` status, any error, and the PR number in
+   (`gh issue comment`) and makes no code changes; for ad hoc and task jobs it
+   only commits locally.
+10. Checks out the target branch once more to reset the workspace.
+11. Records `completed`/`failed` status, any error, and the PR number in
     Postgres.
 
 ### sp-db-migrate - database migrations
@@ -117,7 +134,7 @@ migrations as already applied without running them.
 
 ### sp-postgres - job store
 
-Postgres 16 holding the `jobs` table (schema in `migrations/001..007`):
+Postgres 16 holding the `jobs` table (schema in `migrations/001..008`):
 
 | column | purpose |
 | --- | --- |
@@ -127,7 +144,9 @@ Postgres 16 holding the `jobs` table (schema in `migrations/001..007`):
 | `repo` | `org/repo` targeted by the job |
 | `model` | requested `provider/model`, optional |
 | `branch` | repo branch to check out for the job, optional (defaults to the repo's default branch) |
-| `type` | `adHoc` / `issueResolver` / `issueArchitect` |
+| `type` | `adHoc` / `issueResolver` / `issueArchitect` / `planner` / `task` |
+| `parent_job_id` | planner job that created a task, if any |
+| `task_index` | position of a task in its planner's ordered task list |
 | `status` | `queued` / `running` / `completed` / `failed` |
 | `artifact_path` | artifact directory for the job |
 | `error` | error text on failure |
@@ -136,9 +155,10 @@ Postgres 16 holding the `jobs` table (schema in `migrations/001..007`):
 
 ### sp-redis - job queue
 
-Redis 7 backing a simple list queue named `jobs`. The API `RPUSH`es job ids;
-the agent `BLPOP`s them. This decouples the API from the worker so jobs are
-never lost if the agent restarts mid-queue.
+Redis 7 backing a simple list queue named `jobs`. The API and the planner
+`RPUSH` job ids; the agent `BLPOP`s them. This decouples the API from the worker
+so jobs are never lost if the agent restarts mid-queue. Planner tasks are
+enqueued on the same list in order, so the single worker executes them serially.
 
 ### sp-ollama + sp-ollama-init - local model serving
 
@@ -193,7 +213,12 @@ curl -X POST http://localhost:8000/jobs \
 curl -X POST http://localhost:8000/jobs \
     -H "Content-Type: application/json" \
     -d '{"repo": "example/foobar", "issueNumber": 42, "type": "issueArchitect"}'
+
+curl -X POST http://localhost:8000/jobs \
+    -H "Content-Type: application/json" \
+    -d '{"type": "planner", "repo": "example/foobar", "prompt": "Build a static site generator"}'
 ```
 
 Then poll `curl http://localhost:8000/jobs/{job_id}` until `status` becomes
-`completed` (or `failed`).
+`completed` (or `failed`). For planner jobs, also poll
+`curl http://localhost:8000/jobs/{job_id}/tasks` to see each task's progress.

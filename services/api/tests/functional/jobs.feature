@@ -129,6 +129,48 @@ Feature: Jobs API against real Postgres and Redis
     * match queue contains jobId
     * def closed = jedis.close()
 
+  Scenario: create a planner job and verify the row, queue membership, and empty task list
+    * def payload = { repo: 'example/foobar', type: 'planner', prompt: 'Build a hello world app' }
+    Given url baseUrl
+    And path 'jobs'
+    And request payload
+    When method post
+    Then status 200
+    And match response.status == 'queued'
+    And def jobId = response.job_id
+    And match jobId == '#uuid'
+
+    * def rows = DbUtils.query("select id, prompt, issue_number, repo, model, type, status, parent_job_id from jobs where id = '" + jobId + "'")
+    * match rows == '#[1]'
+    * match rows[0].id == jobId
+    * match rows[0].status == 'queued'
+    * match rows[0].repo == 'example/foobar'
+    * match rows[0].prompt == 'Build a hello world app'
+    * match rows[0].model == null
+    * match rows[0].type == 'planner'
+    * match rows[0].issue_number == null
+    * match rows[0].parent_job_id == null
+
+    Given url baseUrl
+    And path 'jobs', jobId
+    When method get
+    Then status 200
+    And match response.id == jobId
+    And match response.type == 'planner'
+    And match response.parent_job_id == null
+
+    Given url baseUrl
+    And path 'jobs', jobId, 'tasks'
+    When method get
+    Then status 200
+    And match response == []
+
+    * def Jedis = Java.type('redis.clients.jedis.Jedis')
+    * def jedis = new Jedis(redisHost, 6379, 5000)
+    * def queue = jedis.lrange('jobs', 0, -1)
+    * match queue contains jobId
+    * def closed = jedis.close()
+
   Scenario: create an adHoc job with an explicit custom model and verify the row and queue
     * def payload = { repo: 'example/foobar', type: 'adHoc', prompt: 'Write a poem', model: 'deepseek/deepseek-v4-pro' }
     Given url baseUrl
@@ -192,6 +234,13 @@ Feature: Jobs API against real Postgres and Redis
     Given url baseUrl
     And path 'jobs'
     And request { repo: 'example/foobar', type: 'issueResolver' }
+    When method post
+    Then status 400
+
+    # A planner job requires a prompt.
+    Given url baseUrl
+    And path 'jobs'
+    And request { repo: 'example/foobar', type: 'planner' }
     When method post
     Then status 400
 

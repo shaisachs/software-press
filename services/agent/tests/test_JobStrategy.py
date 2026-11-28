@@ -1,8 +1,12 @@
+import pytest
+
 from app.models import Job
 from app.JobStrategy import (
     AdHocPromptStrategy,
     IssueArchitectStrategy,
     IssueResolveStrategy,
+    PlannerStrategy,
+    TaskStrategy,
 )
 
 from tests.conftest import make_db, make_gh, make_git
@@ -326,3 +330,134 @@ def test_issue_architect_close_item_run_skips_comment_when_no_output(mocker):
     strategy.close_item_run(output="")
 
     gh.create_issue_comment.assert_not_called()
+
+
+def make_planner_strategy(mocker, job=None, db=None, queue=None):
+    job_item = make_job_item(
+        mocker,
+        job if job is not None else make_job(prompt="build a feature", type="planner", issue_number=None),
+        db=db,
+    )
+    return PlannerStrategy(
+        job_item,
+        db=db if db is not None else job_item.db,
+        queue=queue if queue is not None else mocker.Mock(),
+    )
+
+
+def test_planner_build_prompt_includes_original_prompt(mocker):
+    strategy = make_planner_strategy(
+        mocker, job=make_job(prompt="add a CLI", type="planner", issue_number=None)
+    )
+
+    prompt = strategy.build_prompt()
+
+    assert "add a CLI" in prompt
+    assert '{"tasks"' in prompt
+    assert "Do not write, modify, or commit any code" in prompt
+
+
+def test_planner_checks_out_workspace_branch(mocker):
+    git = make_git(mocker)
+    job = make_job(prompt="build a feature", type="planner", issue_number=None, branch="develop")
+    job_item = make_job_item(mocker, job, git=git)
+
+    strategy = PlannerStrategy(job_item, queue=mocker.Mock())
+    strategy.setup_item_run()
+
+    git.resolve_branch.assert_called_once_with("develop")
+    git.checkout_branch.assert_called_once_with("develop")
+
+
+def test_planner_does_not_commit_and_uses_plan_agent(mocker):
+    strategy = make_planner_strategy(mocker)
+
+    assert strategy.commits_changes() is False
+    assert strategy.agent_name() == "plan"
+
+
+def test_parse_tasks_reads_json_object(mocker):
+    output = '{"tasks": ["write the parser", "add tests"]}'
+
+    assert PlannerStrategy.parse_tasks(output) == ["write the parser", "add tests"]
+
+
+def test_parse_tasks_reads_json_array(mocker):
+    assert PlannerStrategy.parse_tasks('["one", "two"]') == ["one", "two"]
+
+
+def test_parse_tasks_reads_fenced_json(mocker):
+    output = 'Here you go:\n```json\n{"tasks": ["one", "two"]}\n```'
+
+    assert PlannerStrategy.parse_tasks(output) == ["one", "two"]
+
+
+def test_parse_tasks_reads_task_objects(mocker):
+    output = '{"tasks": [{"task": "one"}, {"description": "two"}]}'
+
+    assert PlannerStrategy.parse_tasks(output) == ["one", "two"]
+
+
+def test_parse_tasks_falls_back_to_numbered_list(mocker):
+    output = "1. write the parser\n2. add tests"
+
+    assert PlannerStrategy.parse_tasks(output) == ["write the parser", "add tests"]
+
+
+def test_parse_tasks_returns_empty_for_missing_output(mocker):
+    assert PlannerStrategy.parse_tasks(None) == []
+    assert PlannerStrategy.parse_tasks("") == []
+
+
+def test_planner_close_item_run_creates_and_enqueues_tasks_in_order(mocker):
+    db = make_db(mocker)
+    db.create_task.side_effect = ["task-1", "task-2"]
+    queue = mocker.Mock()
+    job = make_job(
+        prompt="build a feature",
+        type="planner",
+        issue_number=None,
+        repo="shaisachs/laws-of-software",
+        model="deepseek/deepseek-v4-pro",
+        branch="develop",
+    )
+    strategy = make_planner_strategy(mocker, job=job, db=db, queue=queue)
+
+    strategy.close_item_run('{"tasks": ["do first", "do second"]}')
+
+    assert db.create_task.call_args_list[0].kwargs == {
+        "parent_job_id": "abc-123",
+        "prompt": "do first",
+        "repo": "shaisachs/laws-of-software",
+        "model": "deepseek/deepseek-v4-pro",
+        "branch": "develop",
+        "task_index": 0,
+    }
+    assert db.create_task.call_args_list[1].kwargs == {
+        "parent_job_id": "abc-123",
+        "prompt": "do second",
+        "repo": "shaisachs/laws-of-software",
+        "model": "deepseek/deepseek-v4-pro",
+        "branch": "develop",
+        "task_index": 1,
+    }
+    assert queue.enqueue.call_args_list[0].args == ("task-1",)
+    assert queue.enqueue.call_args_list[1].args == ("task-2",)
+
+
+def test_planner_close_item_run_raises_when_no_tasks(mocker):
+    strategy = make_planner_strategy(mocker)
+
+    with pytest.raises(Exception, match="planner produced no tasks"):
+        strategy.close_item_run("I could not break this down.")
+
+
+def test_task_strategy_behaves_like_adhoc_prompt(mocker):
+    job = make_job(prompt="do one part", type="task", issue_number=None)
+    job_item = make_job_item(mocker, job)
+    strategy = TaskStrategy(job_item)
+
+    assert isinstance(strategy, AdHocPromptStrategy)
+    assert strategy.build_prompt() == "do one part"
+    assert strategy.commits_changes() is True
+    assert strategy.agent_name() == "build"

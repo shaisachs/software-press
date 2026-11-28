@@ -80,7 +80,9 @@ def get_job(job_id: str):
             repo,
             model,
             branch,
-            type
+            type,
+            parent_job_id,
+            task_index
         FROM jobs
         WHERE id = %s
         """,
@@ -104,4 +106,50 @@ def get_job(job_id: str):
         "model": row[8],
         "branch": row[9],
         "type": row[10],
+        "parent_job_id": row[11],
+        "task_index": row[12],
     }
+
+
+@app.get("/jobs/{job_id}/tasks")
+def get_job_tasks(job_id: str):
+    conn = get_conn()
+    cur = conn.cursor()
+
+    cur.execute(
+        """
+        SELECT
+            id,
+            prompt,
+            status,
+            artifact_path,
+            error,
+            parent_job_id,
+            task_index,
+            created_at,
+            started_at,
+            completed_at
+        FROM jobs
+        WHERE parent_job_id = %s
+        ORDER BY task_index NULLS LAST, created_at
+        """,
+        (job_id,),
+    )
+
+    rows = cur.fetchall()
+
+    return [
+        {
+            "id": row[0],
+            "prompt": row[1],
+            "status": row[2],
+            "artifact_path": row[3],
+            "error": row[4],
+            "parent_job_id": row[5],
+            "task_index": row[6],
+            "created_at": row[7],
+            "started_at": row[8],
+            "completed_at": row[9],
+        }
+        for row in rows
+    ]

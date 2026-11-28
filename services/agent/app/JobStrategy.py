@@ -1,5 +1,8 @@
+import json
 import re
 from typing import Optional, Tuple
+
+from app.queue_redis import Queue
 
 
 class JobStrategy:
@@ -12,6 +15,9 @@ class JobStrategy:
 
     def build_prompt(self) -> str:
         return None
+
+    def agent_name(self) -> str:
+        return "build"
 
     def commits_changes(self) -> bool:
         return True
@@ -33,6 +39,119 @@ class AdHocPromptStrategy(JobStrategy):
 
     def build_prompt(self) -> str:
         return self.job_item.job.prompt
+
+
+class TaskStrategy(AdHocPromptStrategy):
+    pass
+
+
+class PlannerStrategy(JobStrategy):
+    def __init__(self, job_item, db=None, queue=None):
+        super().__init__(job_item)
+        self.db = db if db is not None else job_item.db
+        self.queue = queue if queue is not None else getattr(job_item, "queue", None)
+        if self.queue is None:
+            self.queue = Queue()
+
+    @property
+    def _job(self):
+        return self.job_item.job
+
+    def setup_item_run(self):
+        self.checkout_workspace_branch()
+
+    def agent_name(self) -> str:
+        return "plan"
+
+    def commits_changes(self) -> bool:
+        return False
+
+    def build_prompt(self) -> str:
+        return (
+            "You are planning a software engineering job. Do not write, modify, or commit any "
+            "code, but inspect the repository as needed to understand the work. "
+            "Break the job below into an ordered list of smaller, self-contained tasks, deciding "
+            "how many tasks are needed and exactly what each task should do. Each task will be "
+            "executed later, one at a time, by another agent, so include enough context for each "
+            "task to be understood on its own.\n\n"
+            'Respond with ONLY valid JSON in the form {"tasks": ["task 1", "task 2"]}. '
+            "Do not include markdown fences, commentary, or any other text.\n\n"
+            f"# Job\n\n{self._job.prompt}"
+        )
+
+    def close_item_run(self, output: Optional[str] = None):
+        tasks = self.parse_tasks(output)
+        if not tasks:
+            raise Exception("planner produced no tasks")
+
+        job = self._job
+        for index, task_prompt in enumerate(tasks):
+            task_id = self.db.create_task(
+                parent_job_id=job.job_id,
+                prompt=task_prompt,
+                repo=job.repo,
+                model=job.model,
+                branch=job.branch,
+                task_index=index,
+            )
+            self.queue.enqueue(task_id)
+
+    @staticmethod
+    def parse_tasks(output: Optional[str]):
+        if not output or not output.strip():
+            return []
+
+        text = output.strip()
+        fenced = re.search(r"```(?:json)?\s*(.*?)```", text, re.IGNORECASE | re.DOTALL)
+        if fenced:
+            text = fenced.group(1).strip()
+
+        candidates = [text]
+        for pattern in (r"\[.*\]", r"\{.*\}"):
+            match = re.search(pattern, text, re.DOTALL)
+            if match:
+                candidates.append(match.group(0))
+
+        for candidate in candidates:
+            try:
+                data = json.loads(candidate)
+            except (TypeError, ValueError):
+                continue
+            tasks = PlannerStrategy._coerce_tasks(data)
+            if tasks:
+                return tasks
+
+        tasks = []
+        for line in text.splitlines():
+            match = re.match(r"^\s*(?:[-*]|\d+[.)])\s+(.+?)\s*$", line)
+            if match:
+                tasks.append(match.group(1))
+        return tasks
+
+    @staticmethod
+    def _coerce_tasks(data):
+        if isinstance(data, dict):
+            data = data.get("tasks") or data.get("plan") or data.get("task")
+
+        if isinstance(data, str):
+            value = data.strip()
+            return [value] if value else []
+
+        if not isinstance(data, list):
+            return []
+
+        tasks = []
+        for item in data:
+            if isinstance(item, str):
+                value = item.strip()
+            elif isinstance(item, dict):
+                value = item.get("task") or item.get("prompt") or item.get("description") or ""
+                value = str(value).strip()
+            else:
+                continue
+            if value:
+                tasks.append(value)
+        return tasks
 
 
 class IssueResolveStrategy(JobStrategy):

@@ -79,6 +79,24 @@ def test_create_job_with_issue_architect(client, mocked_deps):
     mocked_deps["enqueue_job"].assert_called_once_with(job_id)
 
 
+def test_create_job_with_planner(client, mocked_deps):
+    resp = client.post(
+        "/jobs",
+        json={"type": "planner", "prompt": "build a feature", "repo": VALID_REPO},
+    )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    job_id = body["job_id"]
+    assert str(uuid.UUID(job_id)) == job_id
+
+    sql, params = mocked_deps["cursor"].execute.call_args.args
+    assert "INSERT INTO jobs" in sql
+    assert params == (job_id, "build a feature", None, VALID_REPO, None, None, "planner")
+    mocked_deps["conn"].commit.assert_called_once_with()
+    mocked_deps["enqueue_job"].assert_called_once_with(job_id)
+
+
 def test_create_job_with_model(client, mocked_deps):
     resp = client.post(
         "/jobs",
@@ -221,6 +239,8 @@ def test_get_job_returns_row(client, mocked_deps):
         "deepseek/deepseek-v4-pro",
         "develop",
         "issueArchitect",
+        "parent-456",
+        2,
     )
 
     resp = client.get("/jobs/abc-123")
@@ -238,6 +258,8 @@ def test_get_job_returns_row(client, mocked_deps):
         "model": "deepseek/deepseek-v4-pro",
         "branch": "develop",
         "type": "issueArchitect",
+        "parent_job_id": "parent-456",
+        "task_index": 2,
     }
     sql, params = mocked_deps["cursor"].execute.call_args.args
     assert "SELECT" in sql
@@ -253,3 +275,76 @@ def test_get_job_returns_error_when_missing(client, mocked_deps):
     assert resp.json() == {"error": "not found"}
     sql, params = mocked_deps["cursor"].execute.call_args.args
     assert params == ("missing",)
+
+
+def test_get_job_tasks_returns_child_tasks_in_order(client, mocked_deps):
+    mocked_deps["cursor"].fetchall.return_value = [
+        (
+            "task-1",
+            "write the parser",
+            "completed",
+            "/artifacts/1-task-1",
+            None,
+            "parent-123",
+            0,
+            "2026-01-01T00:00:00",
+            "2026-01-01T00:00:01",
+            "2026-01-01T00:00:02",
+        ),
+        (
+            "task-2",
+            "add tests",
+            "queued",
+            None,
+            None,
+            "parent-123",
+            1,
+            "2026-01-01T00:00:03",
+            None,
+            None,
+        ),
+    ]
+
+    resp = client.get("/jobs/parent-123/tasks")
+
+    assert resp.status_code == 200
+    assert resp.json() == [
+        {
+            "id": "task-1",
+            "prompt": "write the parser",
+            "status": "completed",
+            "artifact_path": "/artifacts/1-task-1",
+            "error": None,
+            "parent_job_id": "parent-123",
+            "task_index": 0,
+            "created_at": "2026-01-01T00:00:00",
+            "started_at": "2026-01-01T00:00:01",
+            "completed_at": "2026-01-01T00:00:02",
+        },
+        {
+            "id": "task-2",
+            "prompt": "add tests",
+            "status": "queued",
+            "artifact_path": None,
+            "error": None,
+            "parent_job_id": "parent-123",
+            "task_index": 1,
+            "created_at": "2026-01-01T00:00:03",
+            "started_at": None,
+            "completed_at": None,
+        },
+    ]
+    sql, params = mocked_deps["cursor"].execute.call_args.args
+    assert "FROM jobs" in sql
+    assert "WHERE parent_job_id = %s" in sql
+    assert "ORDER BY task_index" in sql
+    assert params == ("parent-123",)
+
+
+def test_get_job_tasks_returns_empty_list(client, mocked_deps):
+    mocked_deps["cursor"].fetchall.return_value = []
+
+    resp = client.get("/jobs/parent-123/tasks")
+
+    assert resp.status_code == 200
+    assert resp.json() == []

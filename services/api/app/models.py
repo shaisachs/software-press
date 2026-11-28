@@ -13,7 +13,7 @@ class CreateJobRequest(BaseModel):
     issueNumber: Optional[int] = Field(default=None, gt=0)
     model: Optional[str] = Field(default=None, pattern=MODEL_PATTERN)
     branch: Optional[str] = Field(default=None, pattern=BRANCH_PATTERN)
-    type: Literal["adHoc", "issueResolver", "issueArchitect"]
+    type: Literal["adHoc", "issueResolver", "issueArchitect", "planner"]
 
     @field_validator("branch")
     @classmethod
@@ -24,11 +24,11 @@ class CreateJobRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_type_and_fields(self):
-        if self.type == "adHoc":
+        if self.type in ("adHoc", "planner"):
             if self.prompt is None:
-                raise ValueError("adHoc job requires a 'prompt'")
+                raise ValueError(f"{self.type} job requires a 'prompt'")
             if self.issueNumber is not None:
-                raise ValueError("adHoc job must not have an 'issueNumber'")
+                raise ValueError(f"{self.type} job must not have an 'issueNumber'")
         elif self.type in ("issueResolver", "issueArchitect"):
             if self.issueNumber is None:
                 raise ValueError(f"{self.type} job requires an 'issueNumber'")

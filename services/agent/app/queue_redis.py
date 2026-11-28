@@ -13,6 +13,9 @@ class Queue:
             decode_responses=True,
         )
 
+    def enqueue(self, job_id: str):
+        self.r.rpush(self.queue_name, job_id)
+
     def dequeue(self) -> Optional[str]:
         try:
             _, job_id = self.r.blpop(self.queue_name)

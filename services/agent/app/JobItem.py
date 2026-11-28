@@ -10,11 +10,14 @@ from app.JobStrategy import (
     IssueArchitectStrategy,
     IssueResolveStrategy,
     JobStrategy,
+    PlannerStrategy,
+    TaskStrategy,
 )
 from app.models import Job
+from app.queue_redis import Queue
 
 class JobItem:
-    def __init__(self, job: Job, gh=None, git=None, command_runner=None, db=None):
+    def __init__(self, job: Job, gh=None, git=None, command_runner=None, db=None, queue=None):
         self.job = job
 
         if job.model is not None and not config.model_is_available(job.model):
@@ -26,6 +29,7 @@ class JobItem:
         self.gh = gh or GithubClient(self.command_runner)
         self.git = git or GitClient(self.command_runner)
         self.db = db or Db()
+        self.queue = queue or Queue()
 
         self.strategy = self._build_strategy()
 
@@ -40,6 +44,10 @@ class JobItem:
             return IssueResolveStrategy(self, gh=self.gh, git=self.git, db=self.db)
         if self.job.type == "issueArchitect":
             return IssueArchitectStrategy(self, gh=self.gh, git=self.git, db=self.db)
+        if self.job.type == "planner":
+            return PlannerStrategy(self, db=self.db, queue=self.queue)
+        if self.job.type == "task":
+            return TaskStrategy(self)
         raise Exception(f"unknown job type: {self.job.type}")
 
     def try_stage_changes(self) -> bool:
@@ -48,14 +56,14 @@ class JobItem:
     def commit_changes(self):
         self.git.commit_changes()
 
-    def run_prompt(self, prompt: str):
+    def run_prompt(self, prompt: str, agent: str = "build"):
         result = self.command_runner.run(
             [
                 "opencode",
                 "--dir", self.command_runner.working_dir,
                 "--model", self.model,
                 "run",
-                "--agent", "build",
+                "--agent", agent,
                 prompt,
             ]
         )
@@ -66,7 +74,7 @@ class JobItem:
         prompt = self.strategy.build_prompt()
         self.command_runner.output_file.write(f"****\nPrompt: {prompt}\n****\n")
 
-        output = self.run_prompt(prompt)
+        output = self.run_prompt(prompt, agent=self.strategy.agent_name())
 
         if self.strategy.commits_changes():
             if self.try_stage_changes():

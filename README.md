@@ -35,7 +35,7 @@ curl -X POST http://localhost:8000/jobs \
     }'
 ```
 
-The `type` field is required and must be one of `adHoc`, `issueResolver`, or `issueArchitect`. `adHoc` jobs require a `prompt`; `issueResolver` and `issueArchitect` jobs require an `issueNumber`.
+The `type` field is required and must be one of `adHoc`, `issueResolver`, `issueArchitect`, or `planner`. `adHoc` and `planner` jobs require a `prompt`; `issueResolver` and `issueArchitect` jobs require an `issueNumber`.
 
 The `branch` field is optional. If omitted, the repo's default branch is used. The agent checks out that branch before doing any work, and checks it back out again when it is done to reset the workspace. If the branch specified can't be checked out, the job will fail before doing any work.
 
@@ -68,6 +68,22 @@ curl -X POST http://localhost:8000/jobs \
 ```
 
 The agent fetches the issue, researches the codebase, and posts the proposed implementation approach as a new comment on the issue. No code is committed and no pull request is created.
+
+The `branch` and `model` field are supported as for ad hoc prompts.
+
+### Planning a larger job
+
+To have the agent break a prompt into smaller tasks instead of executing it directly, use `type: "planner"`:
+
+```
+curl -X POST http://localhost:8000/jobs \
+    -H "Content-Type: application/json" \
+    -d '{"type": "planner", "repo": "example/foobar", "prompt": "Build a trivial static site generator"}'
+```
+
+The planner researches the request and decides how many tasks are needed and what each task should do. It records each task in Postgres as a job of type `task`, linked to the planner job, and enqueues them on the Redis `jobs` queue in the order they should run. Because the worker processes the queue serially, the tasks execute one at a time. Tasks inherit the planner's `repo`, `model`, and `branch`, and commit their changes locally just like ad hoc prompts.
+
+Use `curl http://localhost:8000/jobs/{planner_job_id}/tasks` to see the planned tasks and their current statuses. `GET /jobs/{job_id}` also reports `parent_job_id` and `task_index` for task jobs.
 
 The `branch` and `model` field are supported as for ad hoc prompts.
 

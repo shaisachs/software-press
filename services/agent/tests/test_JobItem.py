@@ -4,7 +4,13 @@ from unittest import mock
 from app import config
 from app.models import Job
 from app.JobItem import JobItem
-from app.JobStrategy import AdHocPromptStrategy, IssueArchitectStrategy, IssueResolveStrategy
+from app.JobStrategy import (
+    AdHocPromptStrategy,
+    IssueArchitectStrategy,
+    IssueResolveStrategy,
+    PlannerStrategy,
+    TaskStrategy,
+)
 
 from tests.conftest import (
     VALID_REPO,
@@ -191,6 +197,24 @@ def test_init_selects_issue_architect_strategy_when_type_issue_architect(mocker,
     assert isinstance(job_item.strategy, IssueArchitectStrategy)
 
 
+def test_init_selects_planner_strategy_when_type_planner(mocker, tmp_path, monkeypatch):
+    use_workspaces(monkeypatch, tmp_path)
+    job = make_job(prompt="build a feature", issue_number=None, type="planner")
+
+    job_item = make_job_item(mocker, job)
+
+    assert isinstance(job_item.strategy, PlannerStrategy)
+
+
+def test_init_selects_task_strategy_when_type_task(mocker, tmp_path, monkeypatch):
+    use_workspaces(monkeypatch, tmp_path)
+    job = make_job(prompt="do one part", issue_number=None, type="task", parent_job_id="parent-123")
+
+    job_item = make_job_item(mocker, job)
+
+    assert isinstance(job_item.strategy, TaskStrategy)
+
+
 def test_init_raises_when_unknown_type(mocker, tmp_path, monkeypatch):
     use_workspaces(monkeypatch, tmp_path)
     job = make_job(type="bogus")
@@ -225,6 +249,43 @@ def test_run_prompt_invokes_opencode(mocker, tmp_path, monkeypatch):
     assert args[6] == "--agent"
     assert args[7] == "build"
     assert args[8] == "write hello world"
+
+
+def test_run_prompt_uses_requested_agent(mocker, tmp_path, monkeypatch):
+    use_workspaces(monkeypatch, tmp_path)
+    command_runner = make_command_runner(mocker)
+    job_item = make_job_item(mocker, make_job(), command_runner=command_runner)
+
+    job_item.run_prompt("make a plan", agent="plan")
+
+    args = command_runner.run.call_args.args[0]
+    assert args[6] == "--agent"
+    assert args[7] == "plan"
+
+
+def test_run_uses_planner_agent(mocker, tmp_path, monkeypatch):
+    use_workspaces(monkeypatch, tmp_path)
+    artifact_path = tmp_path / "artifacts"
+    artifact_path.mkdir()
+    job = make_job(prompt="build a feature", type="planner", artifact_path=artifact_path)
+    command_runner = make_command_runner(mocker)
+    command_runner.run.return_value = make_result(mocker, stdout='{"tasks": ["do it"]}')
+    db = make_db(mocker)
+    queue = mocker.Mock()
+    job_item = JobItem(
+        job=job,
+        gh=make_gh(mocker),
+        git=make_git(mocker),
+        command_runner=command_runner,
+        db=db,
+        queue=queue,
+    )
+
+    job_item.run()
+
+    opencode_calls = [c.args[0] for c in command_runner.run.call_args_list if c.args[0][0] == "opencode"]
+    assert len(opencode_calls) == 1
+    assert opencode_calls[0][7] == "plan"
 
 
 def test_run_with_issue_number_creates_pr_and_records_it(mocker, tmp_path, monkeypatch):
