@@ -9,7 +9,7 @@ def test_available_models_parses_opencode_config(tmp_path, monkeypatch):
         "provider": {
             "deepseek": {
                 "models": {
-                    "deepseek-v4-flash": {},
+                    "deepseek-flash": {},
                     "deepseek-v4-pro": {},
                 }
             },
@@ -24,7 +24,7 @@ def test_available_models_parses_opencode_config(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "OPENCODE_CONFIG_PATH", str(config_file))
 
     assert config.available_models() == [
-        "deepseek/deepseek-v4-flash",
+        "deepseek/deepseek-flash",
         "deepseek/deepseek-v4-pro",
         "sp-ollama/qwen2.5:0.5b",
     ]
@@ -42,7 +42,7 @@ def test_model_is_available(tmp_path, monkeypatch):
         "provider": {
             "deepseek": {
                 "models": {
-                    "deepseek-v4-flash": {},
+                    "deepseek-flash": {},
                 }
             }
         }
@@ -50,5 +50,5 @@ def test_model_is_available(tmp_path, monkeypatch):
 
     monkeypatch.setattr(config, "OPENCODE_CONFIG_PATH", str(config_file))
 
-    assert config.model_is_available("deepseek/deepseek-v4-flash")
+    assert config.model_is_available("deepseek/deepseek-flash")
     assert not config.model_is_available("deepseek/not-a-model")

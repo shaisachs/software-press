@@ -151,7 +151,7 @@ Ollama connectivity; heavier workloads use the Deepseek cloud models.
 ### DeepSeek - cloud provider
 
 Deepseek's API (`https://api.deepseek.com/v1`) provides the `deepseek-v4-pro`
-and `deepseek-v4-flash` models, configured as opencode providers. The agent
+and `deepseek-flash` models, configured as opencode providers. The agent
 authenticates via `DEEPSEEK_API_KEY`.
 
 ## Model providers
@@ -162,9 +162,9 @@ Both providers are declared in `services/agent/opencode-config.json` and use the
 | provider | models | endpoint |
 | --- | --- | --- |
 | `sp-ollama` | `qwen2.5:0.5b` | `http://ollama:11434/v1` (in-cluster) |
-| `deepseek` | `deepseek-v4-pro`, `deepseek-v4-flash` | `https://api.deepseek.com/v1` |
+| `deepseek` | `deepseek-v4-pro`, `deepseek-flash` | `https://api.deepseek.com/v1` |
 
-The default model (`deepseek-v4-flash`) comes from `OPENCODE_PROVIDER` /
+The default model (`deepseek-flash`) comes from `OPENCODE_PROVIDER` /
 `OPENCODE_MODEL` env vars. A job may override it via the `model` request field,
 which the agent validates against `available_models()` (read from the opencode
 config) before running.

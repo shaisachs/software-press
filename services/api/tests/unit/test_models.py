@@ -103,7 +103,7 @@ def test_model_defaults_to_none():
 
 def test_model_accepts_valid_formats():
     for model in [
-        "deepseek/deepseek-v4-flash",
+        "deepseek/deepseek-flash",
         "deepseek/deepseek-v4-pro",
         "sp-ollama/qwen2.5:0.5b",
         "acme/model.with.dots",

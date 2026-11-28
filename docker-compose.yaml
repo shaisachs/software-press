@@ -108,7 +108,7 @@ services:
       REDIS_URL: redis://redis:6379
       OLLAMA_BASE_URL: http://ollama:11434/v1
       OPENCODE_PROVIDER: deepseek
-      OPENCODE_MODEL: deepseek-v4-flash
+      OPENCODE_MODEL: deepseek-flash
       WORKSPACES_ROOT: /workspaces
       ARTIFACT_ROOT: /artifacts
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}

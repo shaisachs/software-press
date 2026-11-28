@@ -13,7 +13,7 @@ See [docs/architecture.md](docs/architecture.md) for an overview of how the syst
 
 To start:
 
-`docker compose up --env-file .env.prod`
+`docker compose --env-file .env.prod up`
 
 NB the first `up` command will download a local model (Qwen 2.5 0.5B), which will take a while.
 

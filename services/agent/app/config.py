@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import List
 
 PROVIDER = os.getenv("OPENCODE_PROVIDER", "deepseek")
-MODEL = os.getenv("OPENCODE_MODEL", "deepseek-v4-flash")
+MODEL = os.getenv("OPENCODE_MODEL", "deepseek-flash")
 WORKSPACES_ROOT = Path(os.getenv("WORKSPACES_ROOT", "/workspaces"))
 ARTIFACT_ROOT = Path(os.getenv("ARTIFACT_ROOT", "/artifacts"))
 QUEUE_NAME = "jobs"

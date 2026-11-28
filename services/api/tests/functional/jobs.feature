@@ -12,7 +12,7 @@ Feature: Jobs API against real Postgres and Redis
     * def closed = jedis.close()
 
   Scenario: create an adHoc job and verify the Postgres row and Redis queue membership
-    * def payload = { repo: 'example/foobar', type: 'adHoc', prompt: 'Write a hello world script', model: 'deepseek/deepseek-v4-flash' }
+    * def payload = { repo: 'example/foobar', type: 'adHoc', prompt: 'Write a hello world script', model: 'deepseek/deepseek-flash' }
     Given url baseUrl
     And path 'jobs'
     And request payload
@@ -29,7 +29,7 @@ Feature: Jobs API against real Postgres and Redis
     * match rows[0].status == 'queued'
     * match rows[0].repo == 'example/foobar'
     * match rows[0].prompt == 'Write a hello world script'
-    * match rows[0].model == 'deepseek/deepseek-v4-flash'
+    * match rows[0].model == 'deepseek/deepseek-flash'
     * match rows[0].type == 'adHoc'
     * match rows[0].issue_number == null
 
@@ -42,7 +42,7 @@ Feature: Jobs API against real Postgres and Redis
     And match response.status == 'queued'
     And match response.repo == 'example/foobar'
     And match response.prompt == 'Write a hello world script'
-    And match response.model == 'deepseek/deepseek-v4-flash'
+    And match response.model == 'deepseek/deepseek-flash'
     And match response.type == 'adHoc'
     And match response.issue_number == null
 
