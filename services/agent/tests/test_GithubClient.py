@@ -56,7 +56,7 @@ def test_fetch_issue_returns_well_formed_json(recording_runner, monkeypatch, moc
     recording_runner.run.assert_any_call(["gh", "auth", "status"])
     assert issue == payload
     recording_runner.run.assert_any_call(
-        ["gh", "issue", "view", "42", "--comments", "--json", "number,title,body,comments"]
+        ["gh", "issue", "view", "42", "--json", "number,title,body,comments"]
     )
 
 

@@ -33,7 +33,6 @@ class GithubClient:
                 "issue",
                 "view",
                 str(issue_number),
-                "--comments",
                 "--json",
                 "number,title,body,comments",
             ]
