@@ -2,6 +2,14 @@
 
 set -e
 
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+
+DATABASE_URL="${DATABASE_URL:-postgresql://sp_user:sp_password@postgres:5432/software_press}"
+export DATABASE_URL
+
+echo "Applying database migrations..."
+sh "$SCRIPT_DIR/migrate.sh"
+
 export OLLAMA_HOST=http://ollama:11434
 
 echo "Waiting for Ollama..."
