@@ -1,12 +1,23 @@
+import os
+from typing import Union
+from uuid import uuid4
+
+import redis
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-import os
-import redis
-from uuid import uuid4
+
 from app.db_layer import get_conn
 from app.queue_redis import enqueue_job
-from app.models import CreateJobRequest
+from app.models import (
+    CreateJobRequest,
+    CreateJobResponse,
+    HealthResponse,
+    JobNotFoundResponse,
+    JobResponse,
+    JobTasksResponse,
+    StatusResponse,
+)
 
 app = FastAPI()
 
@@ -25,12 +36,12 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         content={"detail": errors},
     )
 
-@app.get("/")
+@app.get("/", response_model=StatusResponse)
 def root():
     return {"status": "ok"}
 
 
-@app.get("/health")
+@app.get("/health", response_model=HealthResponse)
 def health():
     return {
         "postgres": "configured",
@@ -38,7 +49,7 @@ def health():
     }
 
 
-@app.post("/jobs")
+@app.post("/jobs", response_model=CreateJobResponse)
 def create_job(req: CreateJobRequest):
     job_id = str(uuid4())
 
@@ -62,7 +73,7 @@ def create_job(req: CreateJobRequest):
         "status": "queued",
     }
 
-@app.get("/jobs/{job_id}")
+@app.get("/jobs/{job_id}", response_model=Union[JobResponse, JobNotFoundResponse])
 def get_job(job_id: str):
     conn = get_conn()
     cur = conn.cursor()
@@ -111,7 +122,7 @@ def get_job(job_id: str):
     }
 
 
-@app.get("/jobs/{job_id}/tasks")
+@app.get("/jobs/{job_id}/tasks", response_model=JobTasksResponse)
 def get_job_tasks(job_id: str):
     conn = get_conn()
     cur = conn.cursor()

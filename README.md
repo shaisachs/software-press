@@ -17,6 +17,8 @@ To start:
 
 NB the first `up` command will download a local model (Qwen 2.5 0.5B), which will take a while.
 
+OpenAPI docs available at [http://localhost:8000/docs](http://localhost:8000/docs).
+
 ## Usage
 
 ### Ad hoc prompts
