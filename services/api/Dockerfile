@@ -7,8 +7,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 
-COPY openapi.json ./openapi.json
-
 COPY tests ./tests
 
 RUN pip install --no-cache-dir pytest && python3 -m pytest tests/unit

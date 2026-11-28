@@ -6,14 +6,9 @@ See [docs/architecture.md](docs/architecture.md) for an overview of how the syst
 
 ## API reference
 
-The jobs API is described by the OpenAPI specification committed at
-[openapi.json](openapi.json). The specification is generated directly from the
-FastAPI application, so it stays in sync with the API code. Regenerate it after
-changing the API:
-
-`scripts/generate-openapi.sh`
-
-The running API also serves the specification at
+The jobs API is described by an OpenAPI specification that is generated
+automatically from the FastAPI application, so it always stays in sync with the
+API code. The running API serves the specification at
 `http://localhost:8000/openapi.json`, with interactive documentation at
 `http://localhost:8000/docs`.
 
