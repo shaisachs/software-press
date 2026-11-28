@@ -163,7 +163,7 @@ Feature: Jobs API against real Postgres and Redis
     And path 'jobs', jobId, 'tasks'
     When method get
     Then status 200
-    And match response == []
+    And match response == { tasks: [] }
 
     * def Jedis = Java.type('redis.clients.jedis.Jedis')
     * def jedis = new Jedis(redisHost, 6379, 5000)

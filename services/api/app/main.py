@@ -138,18 +138,20 @@ def get_job_tasks(job_id: str):
 
     rows = cur.fetchall()
 
-    return [
-        {
-            "id": row[0],
-            "prompt": row[1],
-            "status": row[2],
-            "artifact_path": row[3],
-            "error": row[4],
-            "parent_job_id": row[5],
-            "task_index": row[6],
-            "created_at": row[7],
-            "started_at": row[8],
-            "completed_at": row[9],
-        }
-        for row in rows
-    ]
+    return {
+        "tasks": [
+            {
+                "id": row[0],
+                "prompt": row[1],
+                "status": row[2],
+                "artifact_path": row[3],
+                "error": row[4],
+                "parent_job_id": row[5],
+                "task_index": row[6],
+                "created_at": row[7],
+                "started_at": row[8],
+                "completed_at": row[9],
+            }
+            for row in rows
+        ]
+    }

@@ -308,32 +308,34 @@ def test_get_job_tasks_returns_child_tasks_in_order(client, mocked_deps):
     resp = client.get("/jobs/parent-123/tasks")
 
     assert resp.status_code == 200
-    assert resp.json() == [
-        {
-            "id": "task-1",
-            "prompt": "write the parser",
-            "status": "completed",
-            "artifact_path": "/artifacts/1-task-1",
-            "error": None,
-            "parent_job_id": "parent-123",
-            "task_index": 0,
-            "created_at": "2026-01-01T00:00:00",
-            "started_at": "2026-01-01T00:00:01",
-            "completed_at": "2026-01-01T00:00:02",
-        },
-        {
-            "id": "task-2",
-            "prompt": "add tests",
-            "status": "queued",
-            "artifact_path": None,
-            "error": None,
-            "parent_job_id": "parent-123",
-            "task_index": 1,
-            "created_at": "2026-01-01T00:00:03",
-            "started_at": None,
-            "completed_at": None,
-        },
-    ]
+    assert resp.json() == {
+        "tasks": [
+            {
+                "id": "task-1",
+                "prompt": "write the parser",
+                "status": "completed",
+                "artifact_path": "/artifacts/1-task-1",
+                "error": None,
+                "parent_job_id": "parent-123",
+                "task_index": 0,
+                "created_at": "2026-01-01T00:00:00",
+                "started_at": "2026-01-01T00:00:01",
+                "completed_at": "2026-01-01T00:00:02",
+            },
+            {
+                "id": "task-2",
+                "prompt": "add tests",
+                "status": "queued",
+                "artifact_path": None,
+                "error": None,
+                "parent_job_id": "parent-123",
+                "task_index": 1,
+                "created_at": "2026-01-01T00:00:03",
+                "started_at": None,
+                "completed_at": None,
+            },
+        ]
+    }
     sql, params = mocked_deps["cursor"].execute.call_args.args
     assert "FROM jobs" in sql
     assert "WHERE parent_job_id = %s" in sql
@@ -347,4 +349,4 @@ def test_get_job_tasks_returns_empty_list(client, mocked_deps):
     resp = client.get("/jobs/parent-123/tasks")
 
     assert resp.status_code == 200
-    assert resp.json() == []
+    assert resp.json() == {"tasks": []}
