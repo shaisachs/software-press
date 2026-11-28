@@ -1,3 +1,5 @@
+import os
+import tempfile
 from pathlib import Path
 
 from app import config
@@ -57,17 +59,27 @@ class JobItem:
         self.git.commit_changes()
 
     def run_prompt(self, prompt: str, agent: str = "build"):
-        result = self.command_runner.run(
-            [
-                "opencode",
-                "--dir", self.command_runner.working_dir,
-                "--model", self.model,
-                "run",
-                "--agent", agent,
-                prompt,
-            ]
-        )
-        return result.stdout if result is not None else None
+        fd, prompt_path = tempfile.mkstemp(prefix="opencode-prompt-", suffix=".md")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as prompt_file:
+                prompt_file.write(prompt)
+            result = self.command_runner.run(
+                [
+                    "opencode",
+                    "--dir", self.command_runner.working_dir,
+                    "--model", self.model,
+                    "run",
+                    "--agent", agent,
+                    "-f", prompt_path,
+                    "Follow the instructions in the attached prompt file.",
+                ]
+            )
+            return result.stdout if result is not None else None
+        finally:
+            try:
+                os.unlink(prompt_path)
+            except OSError:
+                pass
 
     def run(self):
         self.strategy.setup_item_run()

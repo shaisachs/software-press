@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from unittest import mock
 
@@ -234,6 +236,16 @@ def test_init_raises_when_type_missing(mocker, tmp_path, monkeypatch):
 def test_run_prompt_invokes_opencode(mocker, tmp_path, monkeypatch):
     repo_dir = use_workspaces(monkeypatch, tmp_path)
     command_runner = make_command_runner(mocker)
+    captured = {}
+
+    def capture(cmd, input=None):
+        prompt_path = cmd[cmd.index("-f") + 1]
+        captured["path"] = prompt_path
+        with open(prompt_path, encoding="utf-8") as prompt_file:
+            captured["prompt"] = prompt_file.read()
+        return make_result(mocker)
+
+    command_runner.run.side_effect = capture
     job_item = make_job_item(mocker, make_job(), command_runner=command_runner)
 
     job_item.run_prompt("write hello world")
@@ -248,7 +260,11 @@ def test_run_prompt_invokes_opencode(mocker, tmp_path, monkeypatch):
     assert args[5] == "run"
     assert args[6] == "--agent"
     assert args[7] == "build"
-    assert args[8] == "write hello world"
+    assert args[8] == "-f"
+    assert args[9] == captured["path"]
+    assert "write hello world" not in args
+    assert captured["prompt"] == "write hello world"
+    assert not os.path.exists(captured["path"])
 
 
 def test_run_prompt_uses_requested_agent(mocker, tmp_path, monkeypatch):
