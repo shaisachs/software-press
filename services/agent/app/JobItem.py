@@ -63,6 +63,7 @@ class JobItem:
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as prompt_file:
                 prompt_file.write(prompt)
+
             result = self.command_runner.run(
                 [
                     "opencode",
@@ -70,8 +71,8 @@ class JobItem:
                     "--model", self.model,
                     "run",
                     "--agent", agent,
-                    "-f", prompt_path,
                     "Follow the instructions in the attached prompt file.",
+                    "-f", prompt_path,
                 ]
             )
             return result.stdout if result is not None else None

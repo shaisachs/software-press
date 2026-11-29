@@ -39,6 +39,7 @@
     "glob": "allow",
     "curl": "allow",
     "external_directory": {
+      "/tmp": "allow",
       "/tmp/**": "allow"
     }
   },

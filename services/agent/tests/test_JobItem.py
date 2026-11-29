@@ -260,8 +260,8 @@ def test_run_prompt_invokes_opencode(mocker, tmp_path, monkeypatch):
     assert args[5] == "run"
     assert args[6] == "--agent"
     assert args[7] == "build"
-    assert args[8] == "-f"
-    assert args[9] == captured["path"]
+    assert args[9] == "-f"
+    assert args[10] == captured["path"]
     assert "write hello world" not in args
     assert captured["prompt"] == "write hello world"
     assert not os.path.exists(captured["path"])
