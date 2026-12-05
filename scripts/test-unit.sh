@@ -22,7 +22,11 @@ COPY . .
 DOCKERFILE
 
   echo "==> $name: running tests"
-  docker run --rm -w /app "$image" python3 -m pytest "$tests_dir" -q || status=1
+  local mounts=()
+  if [ "$name" = "api" ]; then
+    mounts=(-v "$ROOT/services/agent/opencode-config.json:/app/opencode-config.json:ro")
+  fi
+  docker run --rm -w /app ${mounts[@]+"${mounts[@]}"} "$image" python3 -m pytest "$tests_dir" -q || status=1
 }
 
 test_in_docker agent tests
