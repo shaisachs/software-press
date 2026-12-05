@@ -77,8 +77,10 @@ A FastAPI service (port `8000`) that exposes:
   on; defaults to the repo's default branch when omitted). Each job must carry a
   `type`: `adHoc` (prompt only), `issueResolver` (issue number only),
   `issueArchitect` (issue number only, research only), or `planner` (prompt
-  only). The job's strategy is selected purely from `type`. It creates a UUID
-  job id, inserts a `queued` row into Postgres, and pushes the job id onto the
+  only). The job's strategy is selected purely from `type`. When a `model` is
+  supplied, it must name a model the agent can execute (read from the opencode
+  config); otherwise the request is rejected with `400`. It creates a UUID job
+  id, inserts a `queued` row into Postgres, and pushes the job id onto the
   Redis `jobs` queue. `task` rows are created internally by the agent, not by
   this endpoint.
 - `GET /jobs/{job_id}` - returns the job's status, prompt, error, artifact

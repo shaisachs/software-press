@@ -101,15 +101,20 @@ def test_model_defaults_to_none():
     assert req.model is None
 
 
-def test_model_accepts_valid_formats():
+def test_model_accepts_available_models():
     for model in [
         "deepseek/deepseek-flash",
         "deepseek/deepseek-v4-pro",
         "sp-ollama/qwen2.5:0.5b",
-        "acme/model.with.dots",
     ]:
         req = CreateJobRequest(type="adHoc", prompt="hi", repo=VALID_REPO, model=model)
         assert req.model == model
+
+
+def test_model_rejects_unavailable_models():
+    for model in ["deepseek/not-a-model", "acme/model.with.dots"]:
+        with pytest.raises(ValidationError, match="model is unavailable"):
+            CreateJobRequest(type="adHoc", prompt="hi", repo=VALID_REPO, model=model)
 
 
 def test_model_rejects_invalid_formats():

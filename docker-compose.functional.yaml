@@ -53,6 +53,8 @@ services:
       POSTGRES_PASSWORD: sp_password
       REDIS_HOST: redis-test
       REDIS_URL: redis://redis-test:6379
+    volumes:
+      - ./services/agent/opencode-config.json:/app/opencode-config.json:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
       interval: 5s

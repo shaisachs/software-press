@@ -162,7 +162,15 @@ def test_create_job_rejects_invalid_repo(client, mocked_deps):
 
 
 def test_create_job_rejects_invalid_model(client, mocked_deps):
-    for model in ["", "no-slash", "provider/", "/model", "provider/model/extra", "provider/model name"]:
+    for model in [
+        "",
+        "no-slash",
+        "provider/",
+        "/model",
+        "provider/model/extra",
+        "provider/model name",
+        "deepseek/not-a-model",
+    ]:
         resp = client.post(
             "/jobs",
             json={"type": "adHoc", "prompt": "write hello world", "repo": VALID_REPO, "model": model},

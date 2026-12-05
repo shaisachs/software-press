@@ -41,7 +41,7 @@ The `type` field is required and must be one of `adHoc`, `issueResolver`, `issue
 
 The `branch` field is optional. If omitted, the repo's default branch is used. The agent checks out that branch before doing any work, and checks it back out again when it is done to reset the workspace. If the branch specified can't be checked out, the job will fail before doing any work.
 
-The `model` field is optional and must be in `provider/model` format. If omitted, the default model from the environment is used.
+The `model` field is optional and must be in `provider/model` format, naming a model the agent can execute (one of the models configured in `services/agent/opencode-config.json`). If omitted, the default model from the environment is used.
 
 The agent will write and commit code to `workspaces/example/foobar`, in the target branch. It will not push.
 

@@ -3,6 +3,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app import config
+
 REPO_PATTERN = r"^[\w.-]+/[\w.-]+$"
 MODEL_PATTERN = r"^[\w.-]+/[\w.:-]+$"
 BRANCH_PATTERN = r"^[\w][\w.-]*(/[\w][\w.-]*)*$"
@@ -15,6 +17,13 @@ class CreateJobRequest(BaseModel):
     model: Optional[str] = Field(default=None, pattern=MODEL_PATTERN)
     branch: Optional[str] = Field(default=None, pattern=BRANCH_PATTERN)
     type: Literal["adHoc", "issueResolver", "issueArchitect", "planner"]
+
+    @field_validator("model")
+    @classmethod
+    def validate_model(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and not config.model_is_available(value):
+            raise ValueError(f"model is unavailable: {value}")
+        return value
 
     @field_validator("branch")
     @classmethod
