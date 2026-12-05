@@ -251,6 +251,13 @@ Feature: Jobs API against real Postgres and Redis
     When method post
     Then status 400
 
+    # Well-formed but unavailable model.
+    Given url baseUrl
+    And path 'jobs'
+    And request { repo: 'example/foobar', type: 'adHoc', prompt: 'hello', model: 'deepseek/not-a-model' }
+    When method post
+    Then status 400
+
     # issueNumber must be positive.
     Given url baseUrl
     And path 'jobs'
